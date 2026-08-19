@@ -16,6 +16,7 @@ import { updateAnimalAI } from './animalAi';
 import { createCamera, updateCamera, triggerCameraShake } from './camera';
 import { renderGame } from './renderer';
 import { soundEngine } from './audio';
+import { WeatherState, createWeatherState, updateWeather } from './weather';
 
 export interface GameEngineCallbacks {
   onStateChange: (state: GameState) => void;
@@ -44,6 +45,7 @@ export class GameEngine {
   public currentLevel: LevelConfig | null = null;
   public countryBalls: CountryBall[] = [];
   public particles: Particle[] = [];
+  public weather: WeatherState | null = null;
   public camera: CameraState = createCamera();
   public levelTimeRemaining: number = 30;
   public levelTotalDuration: number = 30;
@@ -97,6 +99,7 @@ export class GameEngine {
     // Spawn Initial Country Balls
     this.countryBalls = this.spawnBalls(pool, this.currentLevel);
     this.particles = [];
+    this.weather = createWeatherState(this.currentLevel);
     this.camera = createCamera();
 
     // Immediately play with seamless physics
@@ -246,6 +249,17 @@ export class GameEngine {
           elapsedLevelTime
         );
 
+        // Update Dynamic Weather System
+        if (this.weather) {
+          updateWeather(
+            this.weather,
+            this.currentLevel.worldWidth,
+            this.currentLevel.worldHeight,
+            dt * this.speedMultiplier,
+            performance.now()
+          );
+        }
+
         // Check Survivors
         const activeBalls = this.countryBalls.filter(b => b.isAlive);
         const aliveAndUnescaped = activeBalls.filter(b => !b.isEscaped);
@@ -348,6 +362,7 @@ export class GameEngine {
     // Spawn Survivors into the new environment
     this.countryBalls = this.spawnBalls(survivorCountries, this.currentLevel);
     this.particles = [];
+    this.weather = createWeatherState(this.currentLevel);
 
     // Directly continue playing
     this.setState('PLAYING');
@@ -395,7 +410,8 @@ export class GameEngine {
       this.currentLevel.animals,
       this.particles,
       this.camera,
-      performance.now()
+      performance.now(),
+      this.weather
     );
   }
 }

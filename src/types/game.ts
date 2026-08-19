@@ -159,6 +159,18 @@ export interface Obstacle {
   points?: { x: number; y: number }[];
 }
 
+export type WeatherType =
+  | 'clear'
+  | 'rain'
+  | 'thunderstorm'
+  | 'snow'
+  | 'blizzard'
+  | 'volcanic_ash'
+  | 'sandstorm'
+  | 'pollen_drift'
+  | 'cosmic_aurora'
+  | 'deep_bubbles';
+
 export interface Particle {
   x: number;
   y: number;
@@ -169,9 +181,30 @@ export interface Particle {
   alpha: number;
   life: number;
   maxLife: number;
-  type: 'bubble' | 'spark' | 'smoke' | 'splash' | 'feather' | 'star' | 'bloodless_pop' | 'dust' | 'speed_line';
+  type:
+    | 'bubble'
+    | 'spark'
+    | 'smoke'
+    | 'splash'
+    | 'feather'
+    | 'star'
+    | 'bloodless_pop'
+    | 'dust'
+    | 'speed_line'
+    | 'shockwave'
+    | 'confetti'
+    | 'ember'
+    | 'rain_drop'
+    | 'snow_flake'
+    | 'leaf'
+    | 'spore'
+    | 'shard';
   rotation?: number;
   rotationSpeed?: number;
+  width?: number;
+  height?: number;
+  secondaryColor?: string;
+  glow?: boolean;
 }
 
 export interface LevelConfig {
@@ -179,6 +212,7 @@ export interface LevelConfig {
   title: string;
   subtitle: string;
   theme: EnvironmentTheme;
+  weather?: WeatherType;
   animals: Animal[];
   obstacles: Obstacle[];
   gravity: { x: number; y: number };

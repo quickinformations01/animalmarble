@@ -7,6 +7,7 @@ import {
   Particle
 } from '../types/game';
 import { getOrCreateCountryBallTexture } from '../data/countries';
+import { WeatherState, drawWeatherBackground, drawWeatherForeground } from './weather';
 
 export function renderGame(
   ctx: CanvasRenderingContext2D,
@@ -17,14 +18,15 @@ export function renderGame(
   animals: Animal[],
   particles: Particle[],
   camera: CameraState,
-  gameTime: number
+  gameTime: number,
+  weather?: WeatherState | null
 ) {
   // Clear canvas
   ctx.save();
   ctx.fillStyle = '#0a0d14';
   ctx.fillRect(0, 0, viewWidth, viewHeight);
 
-  // Apply Camera Transform
+  // Apply Camera Transform with responsive horizontal base scale
   ctx.save();
   const cx = viewWidth / 2;
   const cy = viewHeight / 2;
@@ -37,27 +39,38 @@ export function renderGame(
     shakeY = (Math.random() - 0.5) * camera.shakeIntensity;
   }
 
+  const baseScale = Math.max(0.15, Math.min(viewWidth / 1440, viewHeight / 900));
   ctx.translate(cx + shakeX, cy + shakeY);
-  ctx.scale(camera.zoom, camera.zoom);
+  ctx.scale(baseScale * camera.zoom, baseScale * camera.zoom);
   ctx.translate(-camera.x, -camera.y);
 
   // 1. Draw Environmental Background
   drawEnvironmentBackground(ctx, level, gameTime);
 
-  // 2. Draw Environmental Hazards & Obstacles
+  // 2. Draw Weather Background Layer (Lightning, stardust, distant mist)
+  if (weather) {
+    drawWeatherBackground(ctx, weather, level.worldWidth, level.worldHeight, gameTime);
+  }
+
+  // 3. Draw Environmental Hazards & Obstacles
   drawObstacles(ctx, level.obstacles, gameTime);
 
-  // 3. Draw Exit Portal / Safe Haven
+  // 4. Draw Exit Portal / Safe Haven
   drawExitZone(ctx, level.exitZone, gameTime);
 
-  // 4. Draw Country Balls
+  // 5. Draw Country Balls
   drawCountryBalls(ctx, balls, level);
 
-  // 5. Draw Procedural Animals
+  // 6. Draw Procedural Animals
   drawAnimals(ctx, animals, gameTime);
 
-  // 6. Draw Particles
+  // 7. Draw Visual Action Particles (Collisions, Eliminations, Sparks, Shards)
   drawParticles(ctx, particles);
+
+  // 8. Draw Weather Foreground Layer (Rain streaks, snowflakes, leaves, ash, sand)
+  if (weather) {
+    drawWeatherForeground(ctx, weather, level.worldWidth, level.worldHeight, gameTime);
+  }
 
   // Restore camera
   ctx.restore();
@@ -1166,32 +1179,158 @@ function drawTentacles(ctx: CanvasRenderingContext2D, animal: Animal) {
 function drawParticles(ctx: CanvasRenderingContext2D, particles: Particle[]) {
   ctx.save();
   for (const p of particles) {
-    ctx.globalAlpha = Math.max(0, p.alpha);
-    ctx.fillStyle = p.color;
+    if (p.alpha <= 0.01) continue;
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha));
 
-    if (p.type === 'bubble') {
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-      ctx.strokeStyle = p.color;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      // Bubble shine
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(p.x - p.radius * 0.3, p.y - p.radius * 0.3, p.radius * 0.25, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (p.type === 'star') {
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.life * 8);
-      ctx.beginPath();
-      ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    } else {
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-      ctx.fill();
+    switch (p.type) {
+      case 'shockwave': {
+        ctx.save();
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = Math.max(1, 3.5 * p.alpha);
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1, p.radius), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        break;
+      }
+
+      case 'shard':
+      case 'confetti': {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation || 0);
+        ctx.fillStyle = p.color;
+        const w = p.width || 7;
+        const h = p.height || 4;
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+        // Bright edge line
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+        ctx.fillRect(-w / 2, -h / 2, w, 1);
+        ctx.restore();
+        break;
+      }
+
+      case 'spark': {
+        const speed = Math.hypot(p.vx, p.vy);
+        ctx.save();
+        if (speed > 10) {
+          const angle = Math.atan2(p.vy, p.vx);
+          ctx.translate(p.x, p.y);
+          ctx.rotate(angle);
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = Math.max(1, p.radius * 0.8);
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 4;
+          ctx.beginPath();
+          ctx.moveTo(-p.radius * 2.5, 0);
+          ctx.lineTo(p.radius * 1.5, 0);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, Math.max(1, p.radius), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+        break;
+      }
+
+      case 'star': {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation || p.life * 6);
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 6;
+        const r = Math.max(2, p.radius);
+        ctx.beginPath();
+        for (let s = 0; s < 4; s++) {
+          const a = (s * Math.PI) / 2;
+          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          ctx.lineTo(Math.cos(a + Math.PI / 4) * (r * 0.35), Math.sin(a + Math.PI / 4) * (r * 0.35));
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+        break;
+      }
+
+      case 'smoke':
+      case 'dust': {
+        ctx.save();
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1, p.radius), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        break;
+      }
+
+      case 'bubble': {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1, p.radius), 0, Math.PI * 2);
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        // Specular Bubble shine
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(p.x - p.radius * 0.3, p.y - p.radius * 0.3, Math.max(0.5, p.radius * 0.28), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        break;
+      }
+
+      case 'feather': {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation || 0);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, Math.max(2, p.radius * 1.8), Math.max(1, p.radius * 0.6), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-p.radius * 1.8, 0);
+        ctx.lineTo(p.radius * 1.8, 0);
+        ctx.stroke();
+        ctx.restore();
+        break;
+      }
+
+      case 'ember': {
+        ctx.save();
+        ctx.fillStyle = p.color;
+        ctx.shadowColor = p.color;
+        ctx.shadowBlur = 8;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1, p.radius), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        break;
+      }
+
+      case 'splash': {
+        ctx.save();
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1, p.radius), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        break;
+      }
+
+      default: {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1, p.radius), 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
     }
   }
   ctx.restore();

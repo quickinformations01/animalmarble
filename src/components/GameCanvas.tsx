@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { GameEngine } from '../engine/gameEngine';
-import { GameState, LevelConfig, TournamentStats, CountryData, CountryBall } from '../types/game';
+import { GameState, LevelConfig, TournamentStats, CountryData } from '../types/game';
 import { CinematicHud } from './CinematicHud';
 import { LevelAnnouncement } from './LevelAnnouncement';
 import { ChampionModal } from './ChampionModal';
@@ -8,6 +8,7 @@ import { HistoryModal } from './HistoryModal';
 import { SettingsModal } from './SettingsModal';
 import { StartScreen } from './StartScreen';
 import { soundEngine } from '../engine/audio';
+import { RotateCw } from 'lucide-react';
 
 export const GameCanvas: React.FC = () => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -27,6 +28,7 @@ export const GameCanvas: React.FC = () => {
   const [showHistory, setShowHistory] = useState<boolean>(false);
   const [showSettings, setShowSettings] = useState<boolean>(false);
   const [timeRemaining, setTimeRemaining] = useState<number>(30);
+  const [isPortraitMobile, setIsPortraitMobile] = useState<boolean>(false);
 
   useEffect(() => {
     if (!canvasRef.current) return;
@@ -59,17 +61,21 @@ export const GameCanvas: React.FC = () => {
     engine.bindCanvas(canvasRef.current);
     engineRef.current = engine;
 
-    // ResizeObserver for canvas resolution matching container 16:9
+    // ResizeObserver for canvas resolution matching container dynamically
     const handleResize = () => {
       if (!containerRef.current || !canvasRef.current) return;
       const rect = containerRef.current.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvasRef.current.width = Math.round(rect.width * dpr);
       canvasRef.current.height = Math.round(rect.height * dpr);
+
+      // Check portrait mobile
+      setIsPortraitMobile(window.innerHeight > window.innerWidth && window.innerWidth < 768);
     };
 
     const ro = new ResizeObserver(handleResize);
     if (containerRef.current) ro.observe(containerRef.current);
+    window.addEventListener('resize', handleResize);
     handleResize();
 
     // Auto-boot into endless automated level-by-level simulation on load
@@ -84,6 +90,7 @@ export const GameCanvas: React.FC = () => {
 
     return () => {
       ro.disconnect();
+      window.removeEventListener('resize', handleResize);
       clearInterval(ticker);
       engine.stopToMenu();
     };
@@ -92,6 +99,8 @@ export const GameCanvas: React.FC = () => {
   const handleStart = (mode: 'FULL_WORLD' | 'MARATHON' | 'QUICK_RACE' | 'CHAOS', customSeed?: number) => {
     setChampion(null);
     setLatestEliminations([]);
+    soundEngine.initCtx();
+    soundEngine.startBackgroundMusic();
     engineRef.current?.startTournament(mode, customSeed);
   };
 
@@ -101,10 +110,12 @@ export const GameCanvas: React.FC = () => {
   };
 
   const handleTogglePause = () => {
+    soundEngine.initCtx();
     engineRef.current?.togglePause();
   };
 
   const handleSkipLevel = () => {
+    soundEngine.initCtx();
     engineRef.current?.skipToNextLevel();
   };
 
@@ -128,17 +139,27 @@ export const GameCanvas: React.FC = () => {
     }
   };
 
+  const handleContainerInteraction = () => {
+    // Unlock and play full sound audio on any click/touch
+    soundEngine.initCtx();
+    if (soundEngine.isMusicOn()) {
+      soundEngine.startBackgroundMusic();
+    }
+  };
+
   return (
     <div
       ref={containerRef}
       id="world-wild-survival-container"
-      className="relative w-full h-full min-h-[600px] flex items-center justify-center bg-[#050507] overflow-hidden select-none font-mono text-[#94A3B8]"
+      onClick={handleContainerInteraction}
+      onTouchStart={handleContainerInteraction}
+      className="relative w-full h-full min-h-0 flex items-center justify-center bg-[#050507] overflow-hidden select-none font-mono text-[#94A3B8]"
     >
-      {/* Primary Simulation Canvas */}
+      {/* Primary Horizontal Simulation Canvas */}
       <canvas
         ref={canvasRef}
         id="survival-game-canvas"
-        className="w-full h-full object-contain block"
+        className="w-full h-full block"
       />
 
       {/* Main Menu Overlay */}
@@ -150,7 +171,7 @@ export const GameCanvas: React.FC = () => {
         />
       )}
 
-      {/* Broadcast Cinematic HUD (Visible during gameplay) */}
+      {/* Broadcast Cinematic HUD (Visible during gameplay, no pipeline/stream boxes) */}
       {gameState !== 'MENU' && currentLevel && (
         <CinematicHud
           level={currentLevel}
@@ -183,7 +204,7 @@ export const GameCanvas: React.FC = () => {
         />
       )}
 
-      {/* Champion Victory Podium Modal */}
+      {/* Champion Victory Announcement Banner */}
       {gameState === 'CHAMPION' && champion && (
         <ChampionModal
           champion={champion}
@@ -202,6 +223,14 @@ export const GameCanvas: React.FC = () => {
       {/* Settings Modal */}
       {showSettings && (
         <SettingsModal onClose={() => setShowSettings(false)} />
+      )}
+
+      {/* Mobile Landscape Recommendation Banner */}
+      {isPortraitMobile && (
+        <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 px-3 py-1 bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] uppercase font-bold flex items-center gap-1.5 backdrop-blur-md pointer-events-none animate-pulse">
+          <RotateCw className="w-3 h-3 animate-spin" />
+          Rotate Device to Horizontal Landscape for Best View
+        </div>
       )}
     </div>
   );

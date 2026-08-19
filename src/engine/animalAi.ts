@@ -498,6 +498,86 @@ function executeNeutralInteraction(
 }
 
 function spawnEliminationVFX(animal: Animal, b: CountryBall, particles: Particle[]) {
+  // 1. Expanding High-Energy Shockwave Ring
+  particles.push({
+    x: b.x,
+    y: b.y,
+    vx: 0,
+    vy: 0,
+    radius: b.radius * 0.8,
+    color: b.color || '#ffffff',
+    alpha: 1,
+    life: 0,
+    maxLife: 0.28,
+    type: 'shockwave'
+  });
+
+  // 2. Visceral Country Flag Shards / Confetti Explosion in Nation's True Colors
+  const flagColors = b.country.colors.filter(Boolean) as string[];
+  const shardCount = 10 + Math.floor(Math.random() * 6);
+
+  for (let i = 0; i < shardCount; i++) {
+    const angle = (i / shardCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+    const speed = 70 + Math.random() * 120;
+    const color = flagColors[i % flagColors.length] || b.color || '#ffffff';
+
+    particles.push({
+      x: b.x,
+      y: b.y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 25,
+      radius: 3 + Math.random() * 3,
+      width: 6 + Math.random() * 4,
+      height: 4 + Math.random() * 3,
+      rotation: Math.random() * Math.PI * 2,
+      rotationSpeed: (Math.random() - 0.5) * 12,
+      color,
+      alpha: 1,
+      life: 0,
+      maxLife: 0.5 + Math.random() * 0.3,
+      type: 'shard'
+    });
+  }
+
+  // 3. Golden Sparkle Stars
+  for (let i = 0; i < 4; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 40 + Math.random() * 60;
+    particles.push({
+      x: b.x,
+      y: b.y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 20,
+      radius: 4 + Math.random() * 3,
+      rotation: Math.random() * Math.PI * 2,
+      rotationSpeed: 5,
+      color: '#ffd700',
+      alpha: 1,
+      life: 0,
+      maxLife: 0.45,
+      type: 'star'
+    });
+  }
+
+  // 4. Cartoon Poof Smoke Clouds
+  for (let i = 0; i < 4; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 20 + Math.random() * 35;
+    particles.push({
+      x: b.x + (Math.random() - 0.5) * 8,
+      y: b.y + (Math.random() - 0.5) * 8,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 15,
+      radius: 6 + Math.random() * 6,
+      color: '#e2e8f0',
+      alpha: 0.7,
+      life: 0,
+      maxLife: 0.35 + Math.random() * 0.15,
+      type: 'smoke'
+    });
+  }
+
+  // 5. Themed Predator SFX and Archetype Particles
   switch (animal.type) {
     case 'whale':
     case 'orca':
@@ -506,19 +586,19 @@ function spawnEliminationVFX(animal: Animal, b: CountryBall, particles: Particle
     case 'octopus': {
       soundEngine.playBubblePop();
       soundEngine.playSplash();
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 12; i++) {
         const angle = Math.random() * Math.PI * 2;
         const speed = 40 + Math.random() * 90;
         particles.push({
           x: b.x,
           y: b.y,
           vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed - 20,
-          radius: 4 + Math.random() * 6,
+          vy: Math.sin(angle) * speed - 35,
+          radius: 3 + Math.random() * 5,
           color: i % 2 === 0 ? '#ffffff' : '#70cfff',
           alpha: 1,
           life: 0,
-          maxLife: 0.5 + Math.random() * 0.3,
+          maxLife: 0.5 + Math.random() * 0.25,
           type: 'bubble'
         });
       }
@@ -528,62 +608,50 @@ function spawnEliminationVFX(animal: Animal, b: CountryBall, particles: Particle
     case 'frog':
     case 'chameleon': {
       soundEngine.playBubblePop();
-      for (let i = 0; i < 10; i++) {
-        const angle = Math.random() * Math.PI * 2;
-        const speed = 60 + Math.random() * 80;
-        particles.push({
-          x: b.x,
-          y: b.y,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          radius: 3 + Math.random() * 4,
-          color: b.color,
-          alpha: 1,
-          life: 0,
-          maxLife: 0.35,
-          type: 'bloodless_pop'
-        });
-      }
+      soundEngine.playTongueSnap();
       break;
     }
 
     case 'eagle':
     case 'bat': {
       soundEngine.playBubblePop();
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 6; i++) {
         const angle = Math.random() * Math.PI * 2;
         particles.push({
           x: b.x,
           y: b.y,
           vx: Math.cos(angle) * 50,
-          vy: Math.sin(angle) * 50 - 15,
-          radius: 5 + Math.random() * 5,
-          color: '#f5f5f5',
+          vy: Math.sin(angle) * 50 - 20,
+          radius: 5 + Math.random() * 4,
+          rotation: Math.random() * Math.PI * 2,
+          rotationSpeed: (Math.random() - 0.5) * 4,
+          color: animal.secondaryColor || '#f5f5f5',
           alpha: 0.9,
           life: 0,
-          maxLife: 0.45,
+          maxLife: 0.5,
           type: 'feather'
         });
       }
       break;
     }
 
-    case 'dragon': {
-      soundEngine.playAnimalRoar('dragon');
-      for (let i = 0; i < 12; i++) {
+    case 'dragon':
+    case 'dinosaur': {
+      soundEngine.playAnimalRoar(animal.type);
+      for (let i = 0; i < 10; i++) {
         const angle = Math.random() * Math.PI * 2;
-        const speed = 50 + Math.random() * 100;
+        const speed = 50 + Math.random() * 90;
         particles.push({
           x: b.x,
           y: b.y,
           vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
+          vy: Math.sin(angle) * speed - 20,
           radius: 3 + Math.random() * 4,
-          color: i % 3 === 0 ? '#ffea00' : i % 3 === 1 ? '#ff5722' : '#9c27b0',
+          color: i % 3 === 0 ? '#ffea00' : i % 3 === 1 ? '#ff5722' : '#ff1744',
           alpha: 1,
           life: 0,
           maxLife: 0.4,
-          type: 'spark'
+          type: 'ember'
         });
       }
       break;
@@ -591,22 +659,6 @@ function spawnEliminationVFX(animal: Animal, b: CountryBall, particles: Particle
 
     default: {
       soundEngine.playBubblePop();
-      for (let i = 0; i < 10; i++) {
-        const angle = Math.random() * Math.PI * 2;
-        const speed = 40 + Math.random() * 70;
-        particles.push({
-          x: b.x,
-          y: b.y,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed,
-          radius: 4 + Math.random() * 4,
-          color: '#ffcc00',
-          alpha: 1,
-          life: 0,
-          maxLife: 0.35,
-          type: 'spark'
-        });
-      }
       break;
     }
   }

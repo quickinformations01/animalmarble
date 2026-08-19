@@ -99,7 +99,7 @@ export function updatePhysics(
       b.vy += level.gravity.y * subDt;
 
       // Environment Physics (Water drag, Ice friction, Mud, Wind)
-      applyEnvironmentForces(b, level, subDt);
+      applyEnvironmentForces(b, level, subDt, particles);
 
       // Integrate position
       b.x += b.vx * subDt;
@@ -131,17 +131,21 @@ export function updatePhysics(
       if (b.x < minX) {
         b.x = minX;
         b.vx = -b.vx * b.restitution;
+        spawnWallSpark(particles, minX, b.y, 1, 0, Math.abs(b.vx));
       } else if (b.x > maxX) {
         b.x = maxX;
         b.vx = -b.vx * b.restitution;
+        spawnWallSpark(particles, maxX, b.y, -1, 0, Math.abs(b.vx));
       }
 
       if (b.y < minY) {
         b.y = minY;
         b.vy = -b.vy * b.restitution;
+        spawnWallSpark(particles, b.x, minY, 0, 1, Math.abs(b.vy));
       } else if (b.y > maxY) {
         b.y = maxY;
         b.vy = -b.vy * b.restitution;
+        spawnWallSpark(particles, b.x, maxY, 0, -1, Math.abs(b.vy));
       }
 
       // Check Exit Zone
@@ -170,7 +174,7 @@ export function updatePhysics(
         const b2 = balls[j];
         if (!b2.isAlive || b2.isEscaped) continue;
 
-        resolveBallCollision(b1, b2);
+        resolveBallCollision(b1, b2, particles);
       }
     }
 
@@ -203,7 +207,7 @@ export function updatePhysics(
   }
 }
 
-function applyEnvironmentForces(b: CountryBall, level: LevelConfig, dt: number) {
+function applyEnvironmentForces(b: CountryBall, level: LevelConfig, dt: number, particles: Particle[]) {
   // Theme-specific fluid dynamics
   switch (level.theme) {
     case 'ocean':
@@ -215,6 +219,22 @@ function applyEnvironmentForces(b: CountryBall, level: LevelConfig, dt: number) 
       b.vy *= Math.pow(waterDrag, dt * 60);
       // Gentle underwater buoyant wobble
       b.vx += Math.sin(b.y * 0.05 + performance.now() * 0.002) * 8 * dt;
+
+      // Occasional gentle water bubble from fast balls
+      if (Math.hypot(b.vx, b.vy) > 160 && Math.random() < 0.04) {
+        particles.push({
+          x: b.x + (Math.random() - 0.5) * 6,
+          y: b.y + (Math.random() - 0.5) * 6,
+          vx: (Math.random() - 0.5) * 15,
+          vy: -(20 + Math.random() * 30),
+          radius: 2 + Math.random() * 3,
+          color: '#70cfff',
+          alpha: 0.8,
+          life: 0,
+          maxLife: 0.45,
+          type: 'bubble'
+        });
+      }
       break;
     }
     case 'ice': {
@@ -248,16 +268,31 @@ function applyEnvironmentForces(b: CountryBall, level: LevelConfig, dt: number) 
       b.vy *= Math.pow(0.975, dt * 60);
       break;
     }
-    default: {
-      const friction = level.friction || 0.992;
-      b.vx *= Math.pow(friction, dt * 60);
-      b.vy *= Math.pow(friction, dt * 60);
+    default:
       break;
-    }
   }
 }
 
-function resolveBallCollision(b1: CountryBall, b2: CountryBall) {
+function spawnWallSpark(particles: Particle[], x: number, y: number, nx: number, ny: number, speed: number) {
+  if (speed < 70) return;
+  const count = speed > 200 ? 3 : 1;
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x,
+      y,
+      vx: nx * (40 + Math.random() * 60) + (Math.random() - 0.5) * 40,
+      vy: ny * (40 + Math.random() * 60) + (Math.random() - 0.5) * 40,
+      radius: 2 + Math.random() * 2,
+      color: '#ffd54f',
+      alpha: 0.9,
+      life: 0,
+      maxLife: 0.18,
+      type: 'spark'
+    });
+  }
+}
+
+function resolveBallCollision(b1: CountryBall, b2: CountryBall, particles: Particle[]) {
   const dx = b2.x - b1.x;
   const dy = b2.y - b1.y;
   const dist = Math.hypot(dx, dy);
@@ -285,6 +320,55 @@ function resolveBallCollision(b1: CountryBall, b2: CountryBall) {
     b1.vy -= p * b2.mass * ny * (1 + restitution) * 0.5;
     b2.vx += p * b1.mass * nx * (1 + restitution) * 0.5;
     b2.vy += p * b1.mass * ny * (1 + restitution) * 0.5;
+
+    // Physical impact metrics
+    const impactSpeed = Math.abs(nx * kx + ny * ky);
+
+    // Audio Trigger
+    if (impactSpeed > 60) {
+      soundEngine.playMarbleClack(Math.min(2.5, impactSpeed / 120));
+    }
+
+    // Subtle Visual Collision Particles at Contact Point
+    if (impactSpeed > 75) {
+      const midX = (b1.x + b2.x) * 0.5;
+      const midY = (b1.y + b2.y) * 0.5;
+      const sparkCount = impactSpeed > 220 ? 4 : 2;
+
+      for (let k = 0; k < sparkCount; k++) {
+        const tangentX = -ny;
+        const tangentY = nx;
+        const side = k % 2 === 0 ? 1 : -1;
+        particles.push({
+          x: midX,
+          y: midY,
+          vx: tangentX * side * (30 + Math.random() * 50) + (Math.random() - 0.5) * 20,
+          vy: tangentY * side * (30 + Math.random() * 50) + (Math.random() - 0.5) * 20,
+          radius: 2 + Math.random() * 2,
+          color: k % 2 === 0 ? b1.color : b2.color,
+          alpha: 0.9,
+          life: 0,
+          maxLife: 0.15 + Math.random() * 0.1,
+          type: 'spark'
+        });
+      }
+
+      // Hard Collision Mini Shockwave Ring
+      if (impactSpeed > 240) {
+        particles.push({
+          x: midX,
+          y: midY,
+          vx: 0,
+          vy: 0,
+          radius: 4,
+          color: '#ffffff',
+          alpha: 0.8,
+          life: 0,
+          maxLife: 0.18,
+          type: 'shockwave'
+        });
+      }
+    }
   }
 }
 
@@ -332,13 +416,27 @@ function resolveObstacleCollision(b: CountryBall, obs: Obstacle, particles: Part
         b.vy = ny * impulse;
         soundEngine.playBounce(1.3);
 
+        // Flash bumper shockwave ring
+        particles.push({
+          x: obs.x,
+          y: obs.y,
+          vx: 0,
+          vy: 0,
+          radius: radius,
+          color: obs.color || '#ffcc00',
+          alpha: 1,
+          life: 0,
+          maxLife: 0.22,
+          type: 'shockwave'
+        });
+
         // Flash spark particles
-        for (let k = 0; k < 4; k++) {
+        for (let k = 0; k < 6; k++) {
           particles.push({
             x: b.x,
             y: b.y,
-            vx: (Math.random() - 0.5) * 120 + nx * 80,
-            vy: (Math.random() - 0.5) * 120 + ny * 80,
+            vx: (Math.random() - 0.5) * 120 + nx * 90,
+            vy: (Math.random() - 0.5) * 120 + ny * 90,
             radius: 3 + Math.random() * 3,
             color: obs.color || '#ffcc00',
             alpha: 1,
@@ -372,6 +470,10 @@ function resolveObstacleCollision(b: CountryBall, obs: Obstacle, particles: Part
           if (dot < 0) {
             b.vx = (b.vx - 2 * dot * nx) * b.restitution;
             b.vy = (b.vy - 2 * dot * ny) * b.restitution;
+
+            if (Math.abs(dot) > 60) {
+              spawnWallSpark(particles, closestX, closestY, nx, ny, Math.abs(dot));
+            }
           }
         } else {
           // Inside wall push out
@@ -420,6 +522,22 @@ function resolveObstacleCollision(b: CountryBall, obs: Obstacle, particles: Part
         b.vx = wnx * 180 + tangentVx * 0.8;
         b.vy = wny * 180 + tangentVy * 0.8;
         soundEngine.playBounce(1.1);
+
+        // Directional sparks
+        for (let k = 0; k < 3; k++) {
+          particles.push({
+            x: b.x,
+            y: b.y,
+            vx: wnx * 60 + tangentVx * 0.4 + (Math.random() - 0.5) * 30,
+            vy: wny * 60 + tangentVy * 0.4 + (Math.random() - 0.5) * 30,
+            radius: 2.5,
+            color: '#ff9800',
+            alpha: 1,
+            life: 0,
+            maxLife: 0.2,
+            type: 'spark'
+          });
+        }
       }
       break;
     }
@@ -466,19 +584,8 @@ function resolveObstacleCollision(b: CountryBall, obs: Obstacle, particles: Part
         const tx = -ny;
         const ty = nx;
 
-        b.vx += (nx * pull * 0.4 + tx * pull) * 0.016;
-        b.vy += (ny * pull * 0.4 + ty * pull) * 0.016;
-      }
-      break;
-    }
-
-    case 'sticky_web': {
-      const radius = obs.radius || obs.width / 2;
-      const dist = Math.hypot(b.x - obs.x, b.y - obs.y);
-      if (dist < radius + b.radius) {
-        // Slow down significantly
-        b.vx *= 0.88;
-        b.vy *= 0.88;
+        b.vx += (nx * pull + tx * pull * 1.2) * 0.016;
+        b.vy += (ny * pull + ty * pull * 1.2) * 0.016;
       }
       break;
     }
@@ -490,6 +597,7 @@ function resolveObstacleCollision(b: CountryBall, obs: Obstacle, particles: Part
         b.y >= obs.y &&
         b.y <= obs.y + obs.height
       ) {
+        // Slow down in mud
         b.vx *= 0.85;
         b.vy *= 0.85;
       }
@@ -526,26 +634,62 @@ function updateParticles(particles: Particle[], dt: number) {
 
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    p.alpha = 1 - p.life / p.maxLife;
 
-    if (p.type === 'bubble') {
-      p.vy -= 30 * dt; // Bubbles float up
-      p.vx += Math.sin(p.life * 10) * 15 * dt;
-    } else if (p.type === 'smoke' || p.type === 'dust') {
-      p.radius *= 1 + 0.4 * dt;
-      p.vy -= 10 * dt;
+    if (p.type === 'shockwave') {
+      p.radius += 130 * dt;
+      p.alpha = Math.max(0, 1 - Math.pow(p.life / p.maxLife, 1.4));
+    } else if (p.type === 'confetti' || p.type === 'shard') {
+      p.vx *= Math.pow(0.92, dt * 60);
+      p.vy += 90 * dt;
+      p.rotation = (p.rotation || 0) + (p.rotationSpeed || 5) * dt;
+      p.alpha = 1 - p.life / p.maxLife;
     } else if (p.type === 'spark') {
-      p.vy += 60 * dt;
-    }
-
-    if (p.rotation !== undefined && p.rotationSpeed !== undefined) {
-      p.rotation += p.rotationSpeed * dt;
+      p.vx *= Math.pow(0.94, dt * 60);
+      p.vy += 80 * dt;
+      p.alpha = 1 - p.life / p.maxLife;
+    } else if (p.type === 'bubble') {
+      p.vy -= 35 * dt; // Bubbles float up
+      p.vx += Math.sin(p.life * 10) * 15 * dt;
+      p.alpha = 1 - p.life / p.maxLife;
+    } else if (p.type === 'smoke' || p.type === 'dust') {
+      p.radius *= 1 + 0.6 * dt;
+      p.vy -= 16 * dt;
+      p.vx *= 0.96;
+      p.alpha = 1 - p.life / p.maxLife;
+    } else if (p.type === 'ember') {
+      p.vy -= 40 * dt;
+      p.vx += Math.sin(p.life * 8) * 18 * dt;
+      p.alpha = 1 - p.life / p.maxLife;
+    } else if (p.type === 'star') {
+      p.rotation = (p.rotation || 0) + 4 * dt;
+      p.vx *= 0.95;
+      p.vy += 25 * dt;
+      p.alpha = 1 - p.life / p.maxLife;
+    } else if (p.type === 'splash') {
+      p.vy += 200 * dt;
+      p.alpha = 1 - p.life / p.maxLife;
+    } else {
+      p.alpha = 1 - p.life / p.maxLife;
     }
   }
 }
 
 function createEscapeParticles(particles: Particle[], x: number, y: number, color: string) {
-  for (let i = 0; i < 8; i++) {
+  // Safe portal escape golden aura + stars
+  particles.push({
+    x,
+    y,
+    vx: 0,
+    vy: 0,
+    radius: 12,
+    color: '#00f2fe',
+    alpha: 1,
+    life: 0,
+    maxLife: 0.35,
+    type: 'shockwave'
+  });
+
+  for (let i = 0; i < 10; i++) {
     const angle = Math.random() * Math.PI * 2;
     const speed = 40 + Math.random() * 80;
     particles.push({

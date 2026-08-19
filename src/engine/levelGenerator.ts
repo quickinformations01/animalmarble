@@ -1,6 +1,7 @@
 import { LevelConfig, EnvironmentTheme, AnimalType, GameMode, Obstacle } from '../types/game';
 import { ALL_ANIMAL_TYPES, createAnimal } from './animals';
 import { generateProceduralWildlife } from './wildlifeGenerator';
+import { inferWeatherForTheme } from './weather';
 
 // Deterministic PRNG seeded random helper
 class SeededRandom {
@@ -324,6 +325,7 @@ export function generateLevel(
     title,
     subtitle,
     theme,
+    weather: inferWeatherForTheme(theme, levelNumber),
     animals,
     obstacles,
     gravity,
