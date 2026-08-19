@@ -1,0 +1,6 @@
+{
+  "name": "World Wild Survival",
+  "description": "Spectator simulation where 195 country balls battle endless procedural wildlife, dangerous environments, and physical obstacles to crown the ultimate survivor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
